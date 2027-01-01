@@ -31,9 +31,9 @@ flowchart LR
     pr --> ctrl["Contrôles<br/>format, règles, plan DEV"]
     ctrl -->|merge| d["Déployer DEV"]
     d --> p["Déployer PPD"]
-    p --> a1{"Accord 1<br/>ouvre l'accès<br/>aux secrets"}
+    p --> a1{"Validation 1<br/>ouvre l'accès<br/>aux secrets"}
     a1 --> plan["Plan PRD"]
-    plan --> a2{"Accord 2<br/>après lecture<br/>du plan"}
+    plan --> a2{"Validation 2<br/>après lecture<br/>du plan"}
     a2 --> prd["Déployer PRD"]
 ```
 
@@ -43,7 +43,7 @@ Chaque outil a son domaine. La règle : **un objet, un seul propriétaire.**
 |---|---|---|
 | **Terraform** | Bases, schémas, rôles, droits, warehouses, budgets | `infra-bootstrap/`, `infra-account/`, `infra/` |
 | **Liquibase** | Tables, vues, fonctions, procédures, données de référence | `liquibase/` |
-| **Azure DevOps** | Contrôles, ordre de déploiement, secrets, accords | `azure-pipelines*.yml`, `pipelines/` |
+| **Azure DevOps** | Contrôles, ordre de déploiement, secrets, validations | `azure-pipelines*.yml`, `pipelines/` |
 
 ## Les deux pipelines
 
@@ -56,7 +56,7 @@ Chaque outil a son domaine. La règle : **un objet, un seul propriétaire.**
 
 **`snowflake-cicd` prépare le terrain.** Il crée les trois bases et leurs cinq schémas, à l'identique en DEV, en PPD et en PRD. À la main, je pourrais oublier un schéma ou un réglage. Le pipeline applique chaque fois la même définition.
 
-**`snowflake-deploy` fait vivre la plateforme.** Il tourne régulièrement : à chaque Pull Request pour contrôler, puis à chaque fusion pour déployer en DEV, en PPD, et en PRD après deux accords.
+**`snowflake-deploy` fait vivre la plateforme.** Il tourne régulièrement : à chaque Pull Request pour contrôler, puis à chaque fusion pour déployer en DEV, en PPD, et en PRD après deux validations.
 
 ## Démonstration : ajouter une table de référence des pays
 
@@ -80,7 +80,7 @@ CREATE TABLE IF NOT EXISTS REF.PAYS (
 
 **3. Après le merge, le même commit part en DEV, puis en PPD.** Si un environnement échoue, les suivants ne sont pas touchés.
 
-**4. La production attend deux accords humains.** Le premier ouvre l'accès aux secrets, le second se donne après lecture du plan.
+**4. La production attend deux validations humaines.** La première ouvre l'accès aux secrets, la seconde se donne après lecture du plan.
 
 ![Accord donné sur les secrets de production](docs/images/03-accord-prd.png)
 
