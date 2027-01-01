@@ -159,4 +159,4 @@ Pour comprendre le projet rapidement, commence par [`infra/locals.tf`](infra/loc
 
 ## Auteur
 
-**Dicken Dicken** · [GitHub](https://github.com/D-kn)
+**Dicken NGOLO** · [GitHub](https://github.com/D-kn)
