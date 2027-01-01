@@ -1,0 +1,112 @@
+# Pull Request : contrôles et plan DEV, aucune modification.
+#   (déclenché par la règle « Build validation » de la branche main)
+# Après merge  : le même commit part en DEV, puis PPD, puis PRD après approbation.
+trigger:
+  batch: true
+  branches:
+    include: [main]
+  paths:
+    exclude: [infra-bootstrap, infra-account, snowflake, azure-pipelines-bootstrap.yml]
+
+pr: none # sans effet avec Azure Repos : voir la règle de branche
+
+name: snowflake-$(Date:yyyyMMdd)$(Rev:.r)
+
+pool:
+  vmImage: ubuntu-24.04
+
+variables:
+  domain: FINANCE
+
+stages:
+  - stage: controle
+    displayName: Contrôles
+    jobs:
+      - job: statique
+        displayName: Format et règles (sans secret)
+        steps:
+          - checkout: self
+          - bash: bash scripts/install-terraform.sh
+            displayName: Installer Terraform
+          - bash: bash scripts/check-changelogs.sh
+            displayName: Règles des changelogs
+          - bash: terraform fmt -check -diff -recursive
+            displayName: terraform fmt
+          - bash: |
+              set -euo pipefail
+              for DIR in infra-bootstrap infra-account infra; do
+                echo "== $DIR"
+                terraform -chdir="$DIR" init -input=false -backend=false -lockfile=readonly
+                terraform -chdir="$DIR" validate
+              done
+            displayName: terraform validate
+
+      - job: plan_dev
+        displayName: Plan DEV
+        dependsOn: statique
+        timeoutInMinutes: 20
+        variables:
+          - group: snowflake-DEV
+        steps:
+          - template: pipelines/steps-snowflake.yml
+            parameters:
+              environment: DEV
+              mode: plan
+
+  - ${{ each env in split('DEV,PPD', ',') }}:
+      - stage: deploy_${{ env }}
+        displayName: Déployer ${{ env }}
+        condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/main'))
+        variables:
+          - group: snowflake-${{ env }}
+        jobs:
+          - job: deploy
+            displayName: Déployer ${{ env }}
+            timeoutInMinutes: 30
+            steps:
+              - template: pipelines/steps-snowflake.yml
+                parameters:
+                  environment: ${{ env }}
+                  mode: apply
+
+  # Deux accords en PRD : le premier (Approvals and checks du groupe snowflake-PRD)
+  # ouvre l'accès aux clés, le second se donne après lecture du plan.
+  - stage: deploy_PRD
+    displayName: Déployer PRD
+    condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/main'))
+    variables:
+      - group: snowflake-PRD
+    jobs:
+      - job: plan
+        displayName: Plan PRD
+        timeoutInMinutes: 20
+        steps:
+          - template: pipelines/steps-snowflake.yml
+            parameters:
+              environment: PRD
+              mode: plan
+
+      - job: relecture
+        displayName: Relire le plan PRD
+        dependsOn: plan
+        pool: server
+        timeoutInMinutes: 1500
+        steps:
+          - task: ManualValidation@1
+            timeoutInMinutes: 1440
+            inputs:
+              notifyUsers: ""
+              instructions: Lis le plan Terraform et le SQL Liquibase du job « Plan PRD », puis valide.
+              onTimeout: reject
+
+      - job: deploy
+        displayName: Déployer PRD
+        dependsOn: [plan, relecture]
+        timeoutInMinutes: 30
+        variables:
+          EXPECTED_HASH: $[ dependencies.plan.outputs['tf.planHash'] ]
+        steps:
+          - template: pipelines/steps-snowflake.yml
+            parameters:
+              environment: PRD
+              mode: apply

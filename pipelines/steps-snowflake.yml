@@ -1,0 +1,68 @@
+# Étapes communes : Terraform (rôles et droits), puis Liquibase (objets).
+parameters:
+  - name: environment
+    type: string
+    values: [DEV, PPD, PRD]
+  - name: mode
+    type: string
+    values: [plan, apply]
+
+steps:
+  - checkout: self
+
+  - task: DownloadSecureFile@1
+    name: tfKey
+    displayName: Récupérer la clé Terraform
+    inputs:
+      secureFile: svc_TF_${{ parameters.environment }}.p8
+
+  - task: DownloadSecureFile@1
+    name: lbKey
+    displayName: Récupérer la clé Liquibase
+    inputs:
+      secureFile: svc_LB_${{ parameters.environment }}.p8
+
+  - bash: |
+      set -euo pipefail
+      bash scripts/install-terraform.sh
+      bash scripts/install-liquibase.sh
+    displayName: Installer Terraform et Liquibase
+
+  - task: AzureCLI@2
+    name: tf
+    displayName: Terraform ${{ parameters.mode }} ${{ parameters.environment }}
+    inputs:
+      azureSubscription: sc-azure-tfstate
+      addSpnToEnvironment: true
+      scriptType: bash
+      scriptLocation: inlineScript
+      inlineScript: bash scripts/ci-terraform.sh ${{ parameters.mode }}
+    env:
+      TF_KEY_FILE: $(tfKey.secureFilePath)
+      SNOWFLAKE_PRIVATE_KEY_PASSPHRASE: $(SNOWFLAKE_TF_PASSPHRASE)
+      TF_VAR_environment: ${{ parameters.environment }}
+      TF_VAR_db_base_name: $(domain)
+      TF_IN_AUTOMATION: "true"
+
+  - bash: |
+      set -euo pipefail
+      if [ "$INFRA_READY" != "true" ]; then
+        echo "Premier déploiement : Liquibase n'a pas encore ses droits en $ENV_NAME."
+        echo "Le SQL sera celui de liquibase/changelog, déjà passé dans l'environnement précédent."
+        exit 0
+      fi
+      export JAVA_HOME="$JAVA_HOME_21_X64"
+      bash scripts/lb.sh "$ENV_NAME" "$DOMAIN_NAME" validate
+      if [ "$MODE" = "apply" ]; then
+        bash scripts/lb.sh "$ENV_NAME" "$DOMAIN_NAME" update
+      else
+        bash scripts/lb.sh "$ENV_NAME" "$DOMAIN_NAME" update-sql
+      fi
+    displayName: Liquibase ${{ parameters.environment }}
+    env:
+      ENV_NAME: ${{ parameters.environment }}
+      MODE: ${{ parameters.mode }}
+      INFRA_READY: $(INFRA_READY)
+      DOMAIN_NAME: $(domain)
+      LB_KEY_FILE: $(lbKey.secureFilePath)
+      LB_PASSPHRASE: $(SNOWFLAKE_LB_PASSPHRASE)

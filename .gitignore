@@ -1,0 +1,17 @@
+# Secrets
+*.p8
+*.pem
+*.key
+*.pub
+.env
+add_keys_*.sql
+
+# Terraform (.terraform.lock.hcl doit, lui, être versionné)
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+*.auto.tfvars
+
+# Liquibase
+liquibase.properties
