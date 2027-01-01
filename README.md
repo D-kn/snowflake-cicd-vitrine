@@ -45,6 +45,19 @@ Chaque outil a son domaine. La règle : **un objet, un seul propriétaire.**
 | **Liquibase** | Tables, vues, fonctions, procédures, données de référence | `liquibase/` |
 | **Azure DevOps** | Contrôles, ordre de déploiement, secrets, accords | `azure-pipelines*.yml`, `pipelines/` |
 
+## Les deux pipelines
+
+| Fichier | Nom dans Azure DevOps | Rôle |
+|---|---|---|
+| [`azure-pipelines-bootstrap.yml`](azure-pipelines-bootstrap.yml) | **snowflake-cicd** | Crée les bases et les schémas. Lancé à la main, rarement. |
+| [`azure-pipelines.yml`](azure-pipelines.yml) | **snowflake-deploy** | Livre les droits et les objets SQL. Automatique, à chaque changement. |
+
+![Les deux pipelines au vert dans Azure DevOps](docs/images/06-pipelines.png)
+
+**`snowflake-cicd` prépare le terrain.** Il crée les trois bases et leurs cinq schémas, à l'identique en DEV, en PPD et en PRD. À la main, je pourrais oublier un schéma ou un réglage. Le pipeline applique chaque fois la même définition.
+
+**`snowflake-deploy` fait vivre la plateforme.** Il tourne régulièrement : à chaque Pull Request pour contrôler, puis à chaque fusion pour déployer en DEV, en PPD, et en PRD après deux accords.
+
 ## Démonstration : ajouter une table de référence des pays
 
 Le parcours réel d'un changement, du fichier SQL à la base.
